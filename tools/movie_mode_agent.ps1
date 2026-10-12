@@ -9,7 +9,12 @@ if (-not (Test-Path -LiteralPath $ConfigPath)) {
 }
 
 $config = Import-PowerShellDataFile -LiteralPath $ConfigPath
-$blackoutDisplays = @($config.BlackoutDisplays)
+$blackoutScreenIndexes = if ($null -ne $config.BlackoutScreenIndexes) {
+    @($config.BlackoutScreenIndexes)
+}
+else {
+    @(0, 1)
+}
 $listenPort = [int]$config.ListenPort
 $token = [string]$config.Token
 $blackoutScript = Join-Path $PSScriptRoot "movie_mode_blackout.ps1"
@@ -38,8 +43,8 @@ if (-not (Test-Path -LiteralPath $blackoutScript)) {
     throw "Missing blackout script: $blackoutScript"
 }
 
-if ($blackoutDisplays.Count -ne 2) {
-    throw "Configure exactly two BlackoutDisplays."
+if ($blackoutScreenIndexes.Count -ne 2) {
+    throw "Configure exactly two BlackoutScreenIndexes."
 }
 
 if ([string]::IsNullOrWhiteSpace($token)) {
@@ -257,7 +262,7 @@ try {
             "off" {
                 Stop-Blackouts
 
-                foreach ($displayName in $blackoutDisplays) {
+                foreach ($screenIndex in $blackoutScreenIndexes) {
                     $process = Start-Process `
                         -FilePath "powershell.exe" `
                         -ArgumentList @(
@@ -268,8 +273,8 @@ try {
                             "Hidden",
                             "-File",
                             $blackoutScript,
-                            "-DisplayName",
-                            $displayName,
+                            "-ScreenIndex",
+                            $screenIndex,
                             "-AgentPort",
                             $listenPort,
                             "-Token",

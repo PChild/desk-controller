@@ -130,8 +130,9 @@ overwritten by repeated movie-on commands, and is retained if restoration
 fails so the helper can retry it on the next movie-off command.
 
 1. Copy `tools/movie_mode_agent_config.psd1.example` to
-   `tools/movie_mode_agent_config.psd1` and set the two Windows display names,
-   UDP port, and a private token.
+   `tools/movie_mode_agent_config.psd1` and set the screen indexes, UDP port,
+   and a private token. Screens are sorted by desktop position, so `@(0, 1)`
+   means left and center even if Windows renumbers its display device names.
 4. Add the matching computer address, port, and token to `src/settings.toml`:
 
 ```toml

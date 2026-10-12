@@ -1,10 +1,6 @@
 @{
-    # Windows display names to cover. Find these in Windows display settings
-    # or with [Windows.Forms.Screen]::AllScreens after loading WinForms.
-    BlackoutDisplays = @(
-        "\\.\DISPLAY1"
-        "\\.\DISPLAY2"
-    )
+    # Screens sorted from left to right: 0=left, 1=center, 2=right.
+    BlackoutScreenIndexes = @(0, 1)
 
     ListenPort = 8765
     ControllerOffUrl = "http://desk.local/api/movie/off"
