@@ -57,6 +57,36 @@ if (Test-Path -LiteralPath $pidFile) {
         -ErrorAction SilentlyContinue
 }
 
+# Older helper versions did not write a PID file. Detect a legacy instance by
+# its UDP listener so it cannot silently block the updated helper from binding.
+$legacyListenerPid = $null
+
+foreach ($line in & netstat.exe -ano -p udp) {
+    if ($line -match '^\s*UDP\s+\S+:8765\s+\S+\s+(\d+)\s*$') {
+        $legacyListenerPid = [int]$Matches[1]
+        break
+    }
+}
+
+if ($null -ne $legacyListenerPid) {
+    $legacyProcess = Get-Process `
+        -Id $legacyListenerPid `
+        -ErrorAction SilentlyContinue
+
+    if (
+        $null -eq $legacyProcess -or
+        $legacyProcess.Name -notin @("powershell", "pwsh")
+    ) {
+        throw "UDP port 8765 is in use by a process other than the movie-mode helper."
+    }
+
+    Stop-Process `
+        -Id $legacyListenerPid `
+        -Force
+
+    $legacyProcess.WaitForExit(5000)
+}
+
 Start-Process `
     -FilePath "powershell.exe" `
     -ArgumentList @(
