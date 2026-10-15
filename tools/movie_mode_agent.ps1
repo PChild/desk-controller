@@ -85,11 +85,21 @@ function Get-BlackoutProcesses {
 }
 
 function Remove-OrphanBlackouts {
-    foreach ($process in Get-BlackoutProcesses) {
-        Stop-Process `
-            -Id $process.ProcessId `
-            -Force `
-            -ErrorAction SilentlyContinue
+    try {
+        foreach ($process in Get-BlackoutProcesses) {
+            Stop-Process `
+                -Id $process.ProcessId `
+                -Force `
+                -ErrorAction SilentlyContinue
+        }
+    }
+    catch {
+        # Standard-user startup may not be allowed to enumerate command lines.
+        # This cleanup is optional and must not prevent the helper from running.
+        Write-Warning (
+            "Could not check for orphaned blackouts: " +
+            $_.Exception.Message
+        )
     }
 }
 

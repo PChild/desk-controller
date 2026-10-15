@@ -1,7 +1,6 @@
 $ErrorActionPreference = "Stop"
 
 $agentPath = Join-Path $PSScriptRoot "movie_mode_agent.ps1"
-$launcherPath = Join-Path $PSScriptRoot "launch_movie_mode_agent.vbs"
 $configPath = Join-Path $PSScriptRoot "movie_mode_agent_config.psd1"
 $pidFile = Join-Path `
     ([IO.Path]::GetTempPath()) `
@@ -11,14 +10,11 @@ if (-not (Test-Path -LiteralPath $configPath)) {
     throw "Missing agent configuration: $configPath"
 }
 
-if (-not (Test-Path -LiteralPath $launcherPath)) {
-    throw "Missing hidden launcher: $launcherPath"
-}
-
 # Start the helper invisibly at each login in this user's interactive desktop.
 $runCommand = (
-    'wscript.exe "' +
-    $launcherPath +
+    'powershell.exe -NoProfile -ExecutionPolicy Bypass ' +
+    '-WindowStyle Hidden -File "' +
+    $agentPath +
     '"'
 )
 
@@ -62,8 +58,16 @@ if (Test-Path -LiteralPath $pidFile) {
 }
 
 Start-Process `
-    -FilePath "wscript.exe" `
-    -ArgumentList @($launcherPath) `
+    -FilePath "powershell.exe" `
+    -ArgumentList @(
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-WindowStyle",
+        "Hidden",
+        "-File",
+        $agentPath
+    ) `
     -WindowStyle Hidden
 
 $deadline = [DateTime]::UtcNow.AddSeconds(10)

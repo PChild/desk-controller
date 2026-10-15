@@ -144,8 +144,7 @@ MOVIE_MODE_TOKEN="use-the-same-private-token-here"
 5. Double-click `tools\install_movie_mode_agent.bat`. It immediately starts the
    helper invisibly in the signed-in desktop session and adds it to that user's
    Windows startup. No terminal needs to remain open and no administrator
-   prompt is required. It starts through `wscript.exe`, so no PowerShell window
-   appears at login. It starts automatically at each future login.
+   prompt is required. It starts automatically at each future login.
 
 Run the installer again after changing the helper scripts or configuration; it
 replaces and restarts the existing background process.
