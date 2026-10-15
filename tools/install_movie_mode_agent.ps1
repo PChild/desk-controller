@@ -1,6 +1,7 @@
 $ErrorActionPreference = "Stop"
 
 $agentPath = Join-Path $PSScriptRoot "movie_mode_agent.ps1"
+$launcherPath = Join-Path $PSScriptRoot "launch_movie_mode_agent.vbs"
 $configPath = Join-Path $PSScriptRoot "movie_mode_agent_config.psd1"
 $pidFile = Join-Path `
     ([IO.Path]::GetTempPath()) `
@@ -10,11 +11,14 @@ if (-not (Test-Path -LiteralPath $configPath)) {
     throw "Missing agent configuration: $configPath"
 }
 
+if (-not (Test-Path -LiteralPath $launcherPath)) {
+    throw "Missing hidden launcher: $launcherPath"
+}
+
 # Start the helper invisibly at each login in this user's interactive desktop.
 $runCommand = (
-    'powershell.exe -NoProfile -ExecutionPolicy Bypass ' +
-    '-WindowStyle Hidden -File "' +
-    $agentPath +
+    'wscript.exe "' +
+    $launcherPath +
     '"'
 )
 
@@ -57,24 +61,33 @@ if (Test-Path -LiteralPath $pidFile) {
         -ErrorAction SilentlyContinue
 }
 
-$process = Start-Process `
-    -FilePath "powershell.exe" `
-    -ArgumentList @(
-        "-NoProfile",
-        "-ExecutionPolicy",
-        "Bypass",
-        "-WindowStyle",
-        "Hidden",
-        "-File",
-        $agentPath
-    ) `
-    -WindowStyle Hidden `
-    -PassThru
+Start-Process `
+    -FilePath "wscript.exe" `
+    -ArgumentList @($launcherPath) `
+    -WindowStyle Hidden
 
-Start-Sleep -Seconds 2
+$deadline = [DateTime]::UtcNow.AddSeconds(10)
+$agentProcess = $null
 
-if ($process.HasExited) {
-    throw "Agent exited during startup with code $($process.ExitCode)."
+do {
+    Start-Sleep -Milliseconds 250
+
+    if (Test-Path -LiteralPath $pidFile) {
+        $startedPid = [int](
+            Get-Content `
+                -LiteralPath $pidFile `
+                -ErrorAction SilentlyContinue
+        )
+
+        $agentProcess = Get-Process `
+            -Id $startedPid `
+            -ErrorAction SilentlyContinue
+    }
+}
+while ($null -eq $agentProcess -and [DateTime]::UtcNow -lt $deadline)
+
+if ($null -eq $agentProcess) {
+    throw "Agent did not remain running after hidden startup."
 }
 
 Write-Host "Movie Mode agent installed in per-user startup and listening on UDP port 8765."
