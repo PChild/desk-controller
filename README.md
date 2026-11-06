@@ -146,6 +146,13 @@ MOVIE_MODE_TOKEN="use-the-same-private-token-here"
    Windows startup. No terminal needs to remain open and no administrator
    prompt is required. It starts automatically at each future login.
 
+The hidden supervisor restarts the helper automatically if it exits. Diagnostic
+messages are written to `%TEMP%\desk_controller_movie_mode.log`.
+
+The Stream Deck batch file also checks UDP port 8765 and starts the supervisor
+before toggling movie mode, so the button recovers automatically if the helper
+was not running.
+
 Run the installer again after changing the helper scripts or configuration; it
 replaces and restarts the existing background process.
 

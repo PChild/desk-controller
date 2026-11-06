@@ -1,6 +1,7 @@
 $ErrorActionPreference = "Stop"
 
 $agentPath = Join-Path $PSScriptRoot "movie_mode_agent.ps1"
+$supervisorPath = Join-Path $PSScriptRoot "movie_mode_supervisor.ps1"
 $configPath = Join-Path $PSScriptRoot "movie_mode_agent_config.psd1"
 $pidFile = Join-Path `
     ([IO.Path]::GetTempPath()) `
@@ -10,11 +11,15 @@ if (-not (Test-Path -LiteralPath $configPath)) {
     throw "Missing agent configuration: $configPath"
 }
 
+if (-not (Test-Path -LiteralPath $supervisorPath)) {
+    throw "Missing agent supervisor: $supervisorPath"
+}
+
 # Start the helper invisibly at each login in this user's interactive desktop.
 $runCommand = (
     'powershell.exe -NoProfile -ExecutionPolicy Bypass ' +
     '-WindowStyle Hidden -File "' +
-    $agentPath +
+    $supervisorPath +
     '"'
 )
 
@@ -96,7 +101,7 @@ Start-Process `
         "-WindowStyle",
         "Hidden",
         "-File",
-        $agentPath
+        $supervisorPath
     ) `
     -WindowStyle Hidden
 
