@@ -9,12 +9,14 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='2 2 20 20'%3E%3Cpath fill='%2345b0a4' d='M2 6v12h2V8h10v10h2v-2h4v2h2V6zm18 2v2h-4V8zm-4 6v-2h4v2z'/%3E%3C/svg%3E">
+<link rel="icon" type="image/png" sizes="180x180" href="/icon.png">
+<link rel="apple-touch-icon" href="/icon.png">
+<link rel="icon" type="image/svg+xml" sizes="any" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='2 2 20 20'%3E%3Cpath fill='%2345b0a4' d='M2 6v12h2V8h10v10h2v-2h4v2h2V6zm18 2v2h-4V8zm-4 6v-2h4v2z'/%3E%3C/svg%3E">
 <style>
 :root{color-scheme:dark;--bg:#18232d;--raised:#263746;--press:#34495b;--off:#4a6072;--text:#eef3f6;--muted:#a3b5c2;--on:#1b5a57;--lit:#2c8079;--bad:#7a3530;--awake:#7fc8a0}
 *{box-sizing:border-box}
 html{background:var(--bg);-webkit-text-size-adjust:100%}
-body{margin:0 auto;max-width:460px;min-height:100vh;min-height:100svh;display:flex;flex-direction:column;gap:12px;color:var(--text);font:17px/1.4 system-ui,sans-serif;padding:calc(env(safe-area-inset-top) + 18px) 16px calc(env(safe-area-inset-bottom) + 10px)}
+body{margin:0 auto;max-width:600px;min-height:100vh;min-height:100svh;display:flex;flex-direction:column;gap:12px;color:var(--text);font:17px/1.4 system-ui,sans-serif;padding:calc(env(safe-area-inset-top) + 18px) 16px calc(env(safe-area-inset-bottom) + 10px)}
 button,summary{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 :focus-visible{outline:3px solid var(--text);outline-offset:3px}
 header{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px}
@@ -38,6 +40,7 @@ main.busy button:not(.run):not(.bad){opacity:.5}
 .sw:before{content:"";display:block;width:20px;height:20px;border-radius:50%;background:var(--text);transition:transform .2s}
 [aria-checked=true] .sw{background:var(--lit)}
 [aria-checked=true] .sw:before{transform:translateX(18px)}
+button:disabled,button:disabled:active{background:#1f2d39;color:var(--muted);cursor:default;transform:none}
 .awake:before{content:"";width:9px;height:9px;border-radius:50%;background:var(--awake);margin-right:-4px}
 details{color:var(--muted);font-size:15px}
 summary{padding:11px 4px}
@@ -119,6 +122,7 @@ function drawWake(){
   wake.classList.remove("run","bad");
   wake.classList.toggle("awake",awake===true);
   wake.textContent=awake?"PC is awake":"Wake PC";
+  wake.disabled=awake===true;
 }
 
 function refresh(){
@@ -169,13 +173,10 @@ function wakeNote(text,kind,seconds){
 }
 
 wake.addEventListener("click",function(){
-  if(waking)return;
+  if(waking||awake)return;
   buzz();
-  if(awake)wakeNote("Signal sent","run",2);
-  else{
-    waking="wait";
-    show(wake,"Waking PC","run",WAKE_SECONDS,function(){wakeNote("No answer","bad",4)});
-  }
+  waking="wait";
+  show(wake,"Waking PC","run",WAKE_SECONDS,function(){wakeNote("No answer","bad",4)});
   get("wake").then(function(d){
     if(!d.success)throw 0;
     soon=setTimeout(refresh,2000);

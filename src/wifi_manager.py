@@ -7,6 +7,7 @@ import mdns
 
 from adafruit_httpserver import (
     Server,
+    FileResponse,
     Response,
     JSONResponse,
 )
@@ -155,9 +156,11 @@ class WifiManager:
         )
 
 
+        # Never pass a root path here. It would let everyone on the network
+        # download every file, including the passwords in settings.toml.
+
         server = Server(
             self.pool,
-            "/",
             debug=http_debug
         )
 
@@ -203,6 +206,23 @@ class WifiManager:
                     },
                     content_type="text/html"
                 )
+
+
+        # Some browsers ask for favicon.ico whatever the page says.
+
+        @server.route("/icon.png")
+        @server.route("/favicon.ico")
+        def icon(request):
+
+            return FileResponse(
+                request,
+                "icon.png",
+                "/",
+                headers={
+                    "Cache-Control": "max-age=2592000"
+                },
+                content_type="image/png"
+            )
 
 
         @server.route(
