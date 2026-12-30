@@ -1,4 +1,6 @@
 @echo off
-powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "%~dp0ensure_movie_mode_agent.ps1"
-if errorlevel 1 exit /b %errorlevel%
-curl.exe -s http://desk.local/api/movie >nul 2>&1
+setlocal
+rem PowerShell 7 passes on module folders that break Windows PowerShell 5.1.
+set "PSModulePath="
+powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "%~dp0movie_mode\movie_mode_toggle.ps1"
+exit /b %errorlevel%

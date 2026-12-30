@@ -40,14 +40,25 @@ desk-controller/
 │   ├── status_led.py      # RGB status LED
 │   ├── wake_on_lan.py     # Wake-on-LAN magic packet sender
 │   ├── wifi_manager.py    # Wi-Fi, mDNS and HTTP server
-│   ├── index.html          # Web interface
+│   ├── index.html         # Web interface
+│   ├── settings.toml.example
 │   └── lib/               # CircuitPython libraries
 │
 ├── tools/
-│   ├── deploy.py          # Deploy over USB
-│   └── deploy_wifi.py     # Deploy over Wi-Fi
-├── settings.toml.example
-├── requirements.txt
+│   ├── movie_mode_toggle.bat          # Stream Deck button
+│   ├── install_movie_mode_agent.bat   # Installs or restarts the helper
+│   ├── stow_and_sleep.bat             # Stow the desk, then sleep the PC
+│   ├── deploy_wifi.py                 # Deploy over Wi-Fi
+│   ├── deploy.py                      # Deploy over USB
+│   ├── requirements.txt               # CircuitPython libraries used
+│   └── movie_mode/                    # Used by the two movie-mode .bat files
+│       ├── movie_mode_agent_config.psd1.example
+│       ├── movie_mode_toggle.ps1      # Toggles through the local helper
+│       ├── install_movie_mode_agent.ps1
+│       ├── movie_mode_supervisor.ps1  # Keeps the helper running
+│       ├── movie_mode_agent.ps1       # Helper: overlays and brightness
+│       ├── movie_mode_blackout.ps1    # One black overlay window
+│       └── movie_mode_common.ps1      # Shared functions
 └── README.md
 ```
 
@@ -77,7 +88,9 @@ GET /api/reboot            # requires X-Deploy-Token
 
 The controller:
 
-* Automatically reconnects to Wi-Fi.
+* Automatically reconnects to Wi-Fi, including when the router stops answering
+  although the radio still reports a connection.
+* Restarts itself after repeated reconnect or main-loop failures.
 * Provides `desk.local` through mDNS.
 * Uses a 30-second hardware watchdog.
 * Releases desk outputs after errors.
@@ -107,15 +120,19 @@ settings.
 
 ## Movie mode
 
-The **Movie Mode** web button covers two configured Windows displays with
-borderless, always-on-top black windows. The ESP32 sends a token-protected UDP
-command to a Windows helper. Windows keeps both displays attached, so windows
-and icons do not move to the remaining display. Exiting movie mode closes both
-blackouts immediately. Clicking either blacked-out display also exits movie
-mode, closes both overlays, and resets the ESP32 toggle state.
+Movie mode covers the configured Windows displays with borderless,
+always-on-top black windows and dims their backlight. Windows keeps the displays
+attached, so windows, icons and USB devices are not affected. Clicking either
+blacked-out display ends movie mode, closes the overlays and resets the ESP32
+toggle state. The web button does the same through a token-protected UDP command
+from the ESP32 to a Windows helper.
 
-Optionally, the helper can use `msigd` to save each MSI monitor's brightness,
-set it to the configured movie-mode level, and restore the exact saved values
+The monitors are deliberately not turned off. Waking them over the video cable
+(DDC/CI) takes several seconds and briefly disconnects them from Windows, and
+not every connection supports it.
+
+For dimming, the helper uses `msigd` to save each MSI monitor's brightness and
+HDCR setting, apply the configured movie-mode values, and restore the saved ones
 when movie mode exits. Add these values to the helper configuration:
 
 ```powershell
@@ -123,17 +140,19 @@ MsigdPath = "C:\Users\your-name\msigd\msigd.exe"
 # Include only the monitors blacked out during movie mode.
 BrightnessMonitors = @(2, 3)
 MovieBrightness = 0
+# Dynamic contrast (HDCR) darkens black screens further on some monitors.
+MovieHdcr = $true
 ```
 
-Monitor numbers come from `msigd.exe --list`. A saved brightness state is not
-overwritten by repeated movie-on commands, and is retained if restoration
-fails so the helper can retry it on the next movie-off command.
+Monitor numbers come from `msigd.exe --list`. If restoring fails, the
+helper keeps trying for a minute, and again when movie mode next ends or the
+helper restarts.
 
-1. Copy `tools/movie_mode_agent_config.psd1.example` to
-   `tools/movie_mode_agent_config.psd1` and set the screen indexes, UDP port,
+1. In `tools/movie_mode/`, copy `movie_mode_agent_config.psd1.example` to
+   `movie_mode_agent_config.psd1` and set the screen indexes, UDP port,
    and a private token. Screens are sorted by desktop position, so `@(0, 1)`
    means left and center even if Windows renumbers its display device names.
-4. Add the matching computer address, port, and token to `src/settings.toml`:
+2. Add the matching computer address, port, and token to `src/settings.toml`:
 
 ```toml
 MOVIE_MODE_HOST="192.168.1.151"
@@ -141,7 +160,7 @@ MOVIE_MODE_PORT=8765
 MOVIE_MODE_TOKEN="use-the-same-private-token-here"
 ```
 
-5. Double-click `tools\install_movie_mode_agent.bat`. It immediately starts the
+3. Double-click `tools\install_movie_mode_agent.bat`. It immediately starts the
    helper invisibly in the signed-in desktop session and adds it to that user's
    Windows startup. No terminal needs to remain open and no administrator
    prompt is required. It starts automatically at each future login.
@@ -149,23 +168,25 @@ MOVIE_MODE_TOKEN="use-the-same-private-token-here"
 The hidden supervisor restarts the helper automatically if it exits. Diagnostic
 messages are written to `%TEMP%\desk_controller_movie_mode.log`.
 
-The Stream Deck batch file also checks UDP port 8765 and starts the supervisor
-before toggling movie mode, so the button recovers automatically if the helper
-was not running.
+Point the Stream Deck button at `tools\movie_mode_toggle.bat`. It talks to the
+helper on the same PC, so it works even when the ESP32 or the network is down.
+It starts the helper if it is not running, restarts it if it does not respond,
+and shows a message if movie mode still cannot be toggled. The helper updates
+the ESP32 state afterwards and logs a line if the ESP32 cannot be reached.
 
 Run the installer again after changing the helper scripts or configuration; it
 replaces and restarts the existing background process.
 
-For reliable recovery, a Stream Deck button can call either explicit endpoint:
+Other devices can use the ESP32 endpoints:
 
 ```text
-http://desk.local/api/movie/on   # enter movie mode; monitors go to standby
-http://desk.local/api/movie/off  # leave movie mode; monitors turn on
+http://desk.local/api/movie      # toggle
+http://desk.local/api/movie/on   # enter movie mode
+http://desk.local/api/movie/off  # leave movie mode
 ```
 
-The regular `/api/movie` endpoint toggles the current controller state. The
-controller's state resets to off after an ESP32 reboot, so use the explicit
-`/api/movie/off` endpoint whenever the displayed state is uncertain.
+The ESP32 forgets its movie-mode state when it restarts and then assumes that
+movie mode is off, so prefer the explicit `on` and `off` endpoints.
 
 ## Deploying code
 
