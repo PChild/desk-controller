@@ -17,8 +17,16 @@ except ImportError:
 
 from button import CenterButton
 from desk import DeskController
+from movie_mode import MovieMode
+from pc_status import PcStatus
 from status_led import StatusLED
+from wake_on_lan import WakeOnLan
 from wifi_manager import WifiManager
+
+
+# Restart the board when the main loop fails this many times in a row. The
+# watchdog does not notice, because a failing loop still feeds it.
+MAX_LOOP_ERRORS = 10
 
 
 class DeskApplication:
@@ -27,6 +35,10 @@ class DeskApplication:
     def __init__(self):
 
         self.started = time.monotonic()
+
+        self.reset_at = None
+
+        self.loop_errors = 0
 
         self.last_successful_loop = (
             self.started
@@ -41,6 +53,14 @@ class DeskApplication:
 
 
         self.desk = DeskController()
+
+        self.wake_on_lan = WakeOnLan()
+
+        self.movie_mode = MovieMode()
+
+        self.pc_status = PcStatus(
+            self.movie_mode
+        )
 
 
         # Critical:
@@ -195,6 +215,38 @@ class DeskApplication:
         )
 
 
+        data["wake_on_lan_configured"] = (
+            self.wake_on_lan.configured()
+        )
+
+
+        data["wake_on_lan_last_result"] = (
+            self.wake_on_lan.last_result
+        )
+
+
+        data["movie_mode_configured"] = (
+            self.movie_mode.configured()
+        )
+
+
+        data["movie_mode_enabled"] = (
+            self.movie_mode.enabled
+        )
+
+
+        data["movie_mode_last_result"] = (
+            self.movie_mode.last_result
+        )
+
+
+        data["pc_awake"] = (
+            self.pc_status.check(
+                self.network.pool
+            )
+        )
+
+
         return data
 
 
@@ -203,10 +255,28 @@ class DeskApplication:
 
         if self.button.pressed():
 
-            self.led.show_status(
-                self.is_healthy(),
-                wifi.radio.connected
+            ok, _ = self.wake_on_lan.send(
+                self.network.pool
             )
+
+
+            if ok:
+
+                self.led.show_status(
+                    True,
+                    True
+                )
+
+            else:
+
+                self.led.error()
+
+
+
+    def request_reset(self):
+
+        # Give the HTTP response time to leave the socket before resetting.
+        self.reset_at = time.monotonic() + 0.75
 
 
 
@@ -225,6 +295,15 @@ class DeskApplication:
                 self.network.poll()
 
 
+                if (
+                    self.reset_at is not None
+                    and
+                    time.monotonic() >= self.reset_at
+                ):
+
+                    microcontroller.reset()
+
+
                 self.led.poll()
 
 
@@ -235,6 +314,8 @@ class DeskApplication:
                 self.last_successful_loop = (
                     time.monotonic()
                 )
+
+                self.loop_errors = 0
 
 
             except Exception as e:
@@ -255,6 +336,13 @@ class DeskApplication:
 
 
                 self.led.error()
+
+
+                self.loop_errors += 1
+
+                if self.loop_errors >= MAX_LOOP_ERRORS:
+
+                    microcontroller.reset()
 
 
                 # Allow the application to continue

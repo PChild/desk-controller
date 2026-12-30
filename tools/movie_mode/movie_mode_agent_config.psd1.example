@@ -1,0 +1,17 @@
+@{
+    # Screens sorted from left to right: 0=left, 1=center, 2=right.
+    BlackoutScreenIndexes = @(0, 1)
+
+    ListenPort = 8765
+    # Told about mode changes so that its web page stays correct.
+    ControllerUrl = "http://desk.local"
+    MsigdPath = "C:\Users\your-name\msigd\msigd.exe"
+    # Include only displays blacked out for movie mode.
+    BrightnessMonitors = @(2, 3)
+    MovieBrightness = 0
+    # Dynamic contrast (HDCR) darkens black screens further on some monitors.
+    MovieHdcr = $true
+
+    # Use the same private value for MOVIE_MODE_TOKEN in settings.toml.
+    Token = "replace-with-a-long-random-value"
+}

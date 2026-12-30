@@ -1,283 +1,192 @@
 <!DOCTYPE html>
-
-<html>
-
+<html lang="en">
 <head>
-
+<meta charset="utf-8">
 <title>Desk Controller</title>
-
-<meta name="viewport" content="width=device-width, initial-scale=1">
-
-
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#18232d">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="icon" type="image/png" sizes="180x180" href="/icon.png">
+<link rel="apple-touch-icon" href="/icon.png">
+<link rel="icon" type="image/svg+xml" sizes="any" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='2 2 20 20'%3E%3Cpath fill='%2345b0a4' d='M2 6v12h2V8h10v10h2v-2h4v2h2V6zm18 2v2h-4V8zm-4 6v-2h4v2z'/%3E%3C/svg%3E">
 <style>
-
-body {
-    font-family: Arial, sans-serif;
-    text-align: center;
-    margin-top: 30px;
-}
-
-
-button {
-
-    width: 250px;
-    height: 80px;
-    font-size: 28px;
-    margin: 10px;
-
-}
-
-
-#status {
-
-    margin: 20px;
-    font-size: 18px;
-
-}
-
-
-.card {
-
-    display: inline-block;
-    text-align: left;
-    padding: 20px;
-    margin: 10px;
-
-}
-
-
+:root{color-scheme:dark;--bg:#18232d;--raised:#263746;--press:#34495b;--off:#4a6072;--text:#eef3f6;--muted:#a3b5c2;--on:#1b5a57;--lit:#2c8079;--bad:#7a3530;--awake:#7fc8a0}
+*{box-sizing:border-box}
+html{background:var(--bg);-webkit-text-size-adjust:100%}
+body{margin:0 auto;max-width:600px;min-height:100vh;min-height:100svh;display:flex;flex-direction:column;gap:12px;color:var(--text);font:17px/1.4 system-ui,sans-serif;padding:calc(env(safe-area-inset-top) + 18px) 16px calc(env(safe-area-inset-bottom) + 10px)}
+button,summary{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+:focus-visible{outline:3px solid var(--text);outline-offset:3px}
+header{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px}
+h1{margin:0;font-size:22px;font-weight:600;line-height:1.2}
+#off{background:var(--bad);border-radius:8px;padding:3px 10px;font-size:15px}
+#say{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+[hidden]{display:none!important}
+button{position:relative;overflow:hidden;border:0;border-radius:18px;background:var(--raised);transition:background .15s,color .15s,opacity .2s,transform .1s}
+button:active{background:var(--press);transform:scale(.98)}
+main{flex:1;max-height:432px;display:flex;flex-direction:column;gap:12px}
+main button{flex:1;min-height:80px;font-size:27px;font-weight:600}
+button.run,button.run:active{background:var(--on)}
+button.bad,button.bad:active{background:var(--bad)}
+.run:after{content:"";position:absolute;left:0;bottom:0;width:100%;height:6px;background:var(--text);opacity:.6;transform-origin:left;animation:wait var(--for) linear forwards}
+main.busy button{cursor:default;transform:none}
+main.busy button:not(.run):not(.bad){opacity:.5}
+@keyframes wait{to{transform:scaleX(0)}}
+.more{display:flex;gap:12px}
+.more button{flex:1 1 0;min-width:max-content;min-height:68px;padding:0 12px;display:flex;align-items:center;justify-content:center;gap:14px;white-space:nowrap;font-weight:500}
+.sw{flex:none;width:44px;height:26px;border-radius:13px;background:var(--off);padding:3px;transition:background .2s}
+.sw:before{content:"";display:block;width:20px;height:20px;border-radius:50%;background:var(--text);transition:transform .2s}
+[aria-checked=true] .sw{background:var(--lit)}
+[aria-checked=true] .sw:before{transform:translateX(18px)}
+button:disabled,button:disabled:active{background:#1f2d39;color:var(--muted);cursor:default;transform:none}
+.awake:before{content:"";width:9px;height:9px;border-radius:50%;background:var(--awake);margin-right:-4px}
+details{color:var(--muted);font-size:15px}
+summary{padding:11px 4px}
+dl{margin:0;padding:0 4px 8px;display:grid;grid-template-columns:auto 1fr;gap:6px 20px}
+dd{margin:0;color:var(--text);text-align:right;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+@media(max-width:350px){.more{gap:8px}.more button{padding:0 9px;gap:8px;font-size:16px}}
+@media(prefers-reduced-motion:reduce){*,:before,:after{transition:none!important;animation:none!important}}
 </style>
-
-
-
-<script>
-
-
-function pressCommand(command)
-{
-
-    fetch("/api/" + command)
-
-    .then(response => response.json())
-
-    .then(data =>
-    {
-
-        document.getElementById(
-            "message"
-        ).innerHTML =
-            data.message;
-
-
-        updateStatus();
-
-    })
-
-    .catch(error =>
-    {
-
-        document.getElementById(
-            "message"
-        ).innerHTML =
-            "Connection error";
-
-    });
-
-}
-
-
-
-
-function updateStatus()
-{
-
-    fetch("/api/status")
-
-    .then(response => response.json())
-
-    .then(data =>
-    {
-
-
-        document.getElementById(
-            "last"
-        ).innerHTML =
-            "Last command: "
-            +
-            data.last_command;
-
-
-
-        document.getElementById(
-            "lock"
-        ).innerHTML =
-            "Lockout: "
-            +
-            data.lockout_seconds
-            +
-            " seconds";
-
-
-
-        document.getElementById(
-            "uptime"
-        ).innerHTML =
-            "Uptime: "
-            +
-            data.uptime
-            +
-            " seconds";
-
-
-
-        document.getElementById(
-            "memory"
-        ).innerHTML =
-            "Free memory: "
-            +
-            data.free_memory;
-
-
-
-        document.getElementById(
-            "wifi"
-        ).innerHTML =
-            "WiFi: "
-            +
-            data.wifi;
-
-
-
-        document.getElementById(
-            "ip"
-        ).innerHTML =
-            "IP: "
-            +
-            data.ip;
-
-
-
-        document.getElementById(
-            "hostname"
-        ).innerHTML =
-            "Hostname: "
-            +
-            data.hostname;
-
-
-    })
-
-    .catch(error =>
-    {
-
-        document.getElementById(
-            "wifi"
-        ).innerHTML =
-            "WiFi status unavailable";
-
-    });
-
-}
-
-
-
-setInterval(
-    updateStatus,
-    5000
-);
-
-
-
-window.onload =
-    updateStatus;
-
-
-</script>
-
-
 </head>
-
-
 <body>
-
-
+<header>
 <h1>Desk Controller</h1>
-
-
-
-<button onclick="pressCommand('stand')">
-Stand
-</button>
-
-
-<br>
-
-
-<button onclick="pressCommand('stow')">
-Stow
-</button>
-
-
-<br>
-
-
-<button onclick="pressCommand('sit')">
-Sit
-</button>
-
-
-
-<div id="message">
-Ready
+<span id="off" hidden>Offline</span>
+<span id="say" role="status"></span>
+</header>
+<main id="desk">
+<button data-go="stand">Stand</button>
+<button data-go="stow">Stow</button>
+<button data-go="sit">Sit</button>
+</main>
+<div class="more">
+<button id="movie" role="switch" aria-checked="false">Movie mode<span class="sw"></span></button>
+<button id="wake">Wake PC</button>
 </div>
+<details>
+<summary>Controller details</summary>
+<dl><dt>Last command</dt><dd id="last">-</dd><dt>Address</dt><dd id="ip">-</dd><dt>Running for</dt><dd id="up">-</dd><dt>Free memory</dt><dd id="mem">-</dd></dl>
+</details>
+<script>
+(function(){
+var $=function(i){return document.getElementById(i)},desk=$("desk"),movie=$("movie"),wake=$("wake"),
+names={stand:"Stand",sit:"Sit",stow:"Stow"},
+WAKE_SECONDS=60,lockUntil=0,waking="",pending=0,tries=0,awake=null,soon;
 
+// Shows a state on the button itself: "run" has a countdown bar, "bad" is an error.
+function show(b,text,kind,seconds,then){
+  clearTimeout(b.timer);
+  b.classList.remove("run","bad","awake");
+  void b.offsetWidth;
+  if(kind)b.classList.add(kind);
+  b.style.setProperty("--for",seconds+"s");
+  b.textContent=text;
+  $("say").textContent=text;
+  if(then)b.timer=setTimeout(then,seconds*1000);
+}
 
+// The controller handles one request at a time, so give up on slow ones.
+function get(path){
+  var c=new AbortController(),t=setTimeout(function(){c.abort()},6000);
+  pending++;
+  return fetch("/api/"+path,{signal:c.signal,cache:"no-store"}).then(function(r){return r.json()})
+    .then(function(d){$("off").hidden=true;return d},function(e){
+      $("off").hidden=false;
+      // Without the controller, nothing is known about the PC.
+      awake=null;tries=0;
+      if(!waking)drawWake();
+      throw e})
+    .finally(function(){clearTimeout(t);pending--});
+}
 
-<div id="status">
+function buzz(){if(navigator.vibrate)navigator.vibrate(12)}
 
+function duration(s){
+  var d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60);
+  return d?d+" d "+h+" h":h?h+" h "+m+" min":m+" min";
+}
 
-<div class="card">
+function lock(seconds){
+  lockUntil=Date.now()+seconds*1000;
+  desk.classList.add("busy");
+  clearTimeout(desk.timer);
+  desk.timer=setTimeout(function(){desk.classList.remove("busy")},seconds*1000);
+}
 
-<div id="last">
-Loading...
-</div>
+// waking: "" shows the PC state, "wait" waits for the PC, "note" shows a message.
+function drawWake(){
+  waking="";
+  clearTimeout(wake.timer);
+  wake.classList.remove("run","bad");
+  wake.classList.toggle("awake",awake===true);
+  wake.textContent=awake?"PC is awake":"Wake PC";
+  wake.disabled=awake===true;
+}
 
+function refresh(){
+  if(document.hidden||pending)return;
+  clearTimeout(soon);
+  get("status").then(function(d){
+    if(d.locked&&Date.now()>lockUntil)lock(d.lockout_seconds+1);
+    movie.setAttribute("aria-checked",!!d.movie_mode_enabled);
+    movie.hidden=d.movie_mode_configured===false;
+    wake.hidden=d.wake_on_lan_configured===false;
+    $("last").textContent=names[d.last_command]||"None since restart";
+    $("ip").textContent=d.ip||"-";
+    $("up").textContent=duration(d.uptime);
+    $("mem").textContent=Math.round(d.free_memory/1024)+" KB";
 
-<div id="lock">
-Loading...
-</div>
+    // null: the controller has asked the PC and is waiting for its answer.
+    if(d.pc_awake!==null&&d.pc_awake!==undefined){awake=d.pc_awake;tries=0}
+    if(waking==="wait"&&awake)$("say").textContent="PC is awake";
+    if(waking===""||waking==="wait"&&awake)drawWake();
+    if(waking==="wait")soon=setTimeout(refresh,2000);
+    else if(d.pc_awake===null&&tries++<6)soon=setTimeout(refresh,600);
+  }).catch(function(){});
+}
 
+desk.addEventListener("click",function(e){
+  var b=e.target.closest("button"),go=b&&b.dataset.go;
+  if(!go||Date.now()<lockUntil)return;
+  function reset(){show(b,names[go],"",0)}
+  buzz();
+  lock(6);
+  show(b,names[go],"run",5,reset);
+  get(go).then(function(d){
+    if(d.success){lock(5);$("last").textContent=names[go]}
+    else{lock(2);show(b,d.message==="Desk busy"?"Still moving":"Didn't work","bad",2,reset)}
+  }).catch(function(){lock(2);show(b,"No connection","bad",2,reset)});
+});
 
-<div id="uptime">
-Loading...
-</div>
+movie.addEventListener("click",function(){
+  buzz();
+  get("movie").then(function(d){
+    if(d.success)movie.setAttribute("aria-checked",d.movie_mode_enabled);
+  }).catch(function(){});
+});
 
+function wakeNote(text,kind,seconds){
+  waking="note";
+  show(wake,text,kind,seconds,drawWake);
+}
 
-<div id="memory">
-Loading...
-</div>
+wake.addEventListener("click",function(){
+  if(waking||awake)return;
+  buzz();
+  waking="wait";
+  show(wake,"Waking PC","run",WAKE_SECONDS,function(){wakeNote("No answer","bad",4)});
+  get("wake").then(function(d){
+    if(!d.success)throw 0;
+    soon=setTimeout(refresh,2000);
+  }).catch(function(){wakeNote("Didn't send","bad",3)});
+});
 
-
-<div id="wifi">
-Loading...
-</div>
-
-
-<div id="ip">
-Loading...
-</div>
-
-
-<div id="hostname">
-Loading...
-</div>
-
-</div>
-
-
-</div>
-
-
+refresh();
+setInterval(refresh,5000);
+document.addEventListener("visibilitychange",refresh);
+})();
+</script>
 </body>
-
 </html>

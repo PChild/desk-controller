@@ -190,6 +190,16 @@ def main():
         print("*** DRY RUN ***")
 
 
+    # Deploying deletes files that are not in src/, so make sure that this
+    # really is the controller and not some other drive with the same letter.
+
+    if not (DEVICE / "boot_out.txt").exists():
+
+        raise SystemExit(
+            "No CircuitPython device found at {}".format(DEVICE)
+        )
+
+
     changes = []
 
 
