@@ -12,6 +12,20 @@ from adafruit_httpserver import (
 )
 
 
+CHECK_SECONDS = 10
+
+CONNECT_TIMEOUT = 10
+
+# The radio can report "connected" while no traffic passes, so also ping the
+# router now and then.
+PING_SECONDS = 60
+
+MAX_FAILED_PINGS = 3
+
+# Restart the board when reconnecting keeps failing.
+MAX_FAILED_RECONNECTS = 6
+
+
 class WifiManager:
 
     def __init__(self, app):
@@ -27,7 +41,13 @@ class WifiManager:
         self.pool = None
         self.mdns_server = None
 
+        self.server_address = None
+
         self.last_check = 0
+        self.last_ping = 0
+        self.gateway_answers = False
+        self.failed_pings = 0
+        self.failed_reconnects = 0
 
 
     def connect(self):
@@ -55,41 +75,36 @@ class WifiManager:
         )
 
 
-        while True:
+        # One bounded attempt; poll() tries again. Waiting here forever would
+        # stop the button and the watchdog feed.
 
-            try:
-
-                print(
-                    "Connecting WiFi..."
-                )
-
-
-                wifi.radio.connect(
-                    ssid,
-                    password
-                )
+        print(
+            "Connecting WiFi..."
+        )
 
 
-                print(
-                    "Connected:",
-                    wifi.radio.ipv4_address
-                )
+        wifi.radio.connect(
+            ssid,
+            password,
+            timeout=CONNECT_TIMEOUT
+        )
 
 
-                break
-
-
-            except Exception as e:
-
-                print(
-                    "WiFi failed:",
-                    e
-                )
-
-                time.sleep(5)
+        print(
+            "Connected:",
+            wifi.radio.ipv4_address
+        )
 
 
     def start_mdns(self):
+
+        # Keep the first instance across reconnects. CircuitPython allows only
+        # one, and it follows Wi-Fi changes by itself.
+
+        if self.mdns_server is not None:
+
+            return
+
 
         try:
 
@@ -135,22 +150,31 @@ class WifiManager:
         )
 
 
-        self.server = Server(
+        address = str(
+            wifi.radio.ipv4_address
+        )
+
+
+        server = Server(
             self.pool,
             "/",
             debug=http_debug
         )
 
 
-        self.routes()
+        self.routes(server)
 
 
-        self.server.start(
-            str(
-                wifi.radio.ipv4_address
-            ),
+        server.start(
+            address,
             80
         )
+
+
+        # Only keep a server that really started, so that poll() retries.
+
+        self.server = server
+        self.server_address = address
 
 
         print(
@@ -158,9 +182,9 @@ class WifiManager:
         )
 
 
-    def routes(self):
+    def routes(self, server):
 
-        @self.server.route("/")
+        @server.route("/")
         def home(request):
 
             with open(
@@ -175,7 +199,7 @@ class WifiManager:
                 )
 
 
-        @self.server.route(
+        @server.route(
             "/api/status"
         )
         def status(request):
@@ -186,7 +210,7 @@ class WifiManager:
             )
 
 
-        @self.server.route(
+        @server.route(
             "/api/stand"
         )
         def stand(request):
@@ -197,7 +221,7 @@ class WifiManager:
             )
 
 
-        @self.server.route(
+        @server.route(
             "/api/stow"
         )
         def stow(request):
@@ -208,7 +232,7 @@ class WifiManager:
             )
 
 
-        @self.server.route(
+        @server.route(
             "/api/sit"
         )
         def sit(request):
@@ -219,7 +243,7 @@ class WifiManager:
             )
 
 
-        @self.server.route(
+        @server.route(
             "/api/wake"
         )
         def wake(request):
@@ -238,7 +262,7 @@ class WifiManager:
             )
 
 
-        @self.server.route(
+        @server.route(
             "/api/movie"
         )
         def movie(request):
@@ -249,7 +273,7 @@ class WifiManager:
             )
 
 
-        @self.server.route(
+        @server.route(
             "/api/movie/on"
         )
         def movie_on(request):
@@ -260,7 +284,7 @@ class WifiManager:
             )
 
 
-        @self.server.route(
+        @server.route(
             "/api/movie/off"
         )
         def movie_off(request):
@@ -271,7 +295,7 @@ class WifiManager:
             )
 
 
-        @self.server.route(
+        @server.route(
             "/api/reboot"
         )
         def reboot(request):
@@ -368,7 +392,7 @@ class WifiManager:
         )
 
 
-    def reconnect(self):
+    def reconnect(self, restart_wifi):
 
         print(
             "Reconnecting WiFi"
@@ -387,41 +411,130 @@ class WifiManager:
 
 
         self.server = None
-        self.pool = None
-        self.mdns_server = None
+        self.server_address = None
 
 
-        try:
+        if restart_wifi:
 
-            wifi.radio.stop_station()
+            try:
 
-        except Exception:
+                wifi.radio.stop_station()
 
-            pass
+            except Exception:
 
+                pass
+
+
+        self.gateway_answers = False
+        self.failed_pings = 0
 
         self.connect()
 
 
-    def poll(self):
+    def link_is_dead(self):
 
         now = time.monotonic()
 
 
+        if now - self.last_ping < PING_SECONDS:
+
+            return False
+
+
+        self.last_ping = now
+
+
+        try:
+
+            answered = wifi.radio.ping(
+                wifi.radio.ipv4_gateway,
+                timeout=1
+            ) is not None
+
+        except Exception:
+
+            answered = False
+
+
+        if answered:
+
+            self.gateway_answers = True
+            self.failed_pings = 0
+
+        elif self.gateway_answers:
+
+            # Routers that never answer pings are not counted as failures.
+            self.failed_pings += 1
+
+
+        return self.failed_pings >= MAX_FAILED_PINGS
+
+
+    def check_connection(self):
+
+        connected = wifi.radio.connected
+
+        dead = connected and self.link_is_dead()
+
+
         if (
-            now
+            connected
+            and
+            not dead
+            and
+            self.server is not None
+            and
+            self.server_address == str(
+                wifi.radio.ipv4_address
+            )
+        ):
+
+            self.failed_reconnects = 0
+
+            return
+
+
+        try:
+
+            self.reconnect(
+                restart_wifi=dead or not connected
+            )
+
+            self.failed_reconnects = 0
+
+
+        except Exception as e:
+
+            self.failed_reconnects += 1
+
+            print(
+                "Reconnect failed:",
+                e
+            )
+
+
+            if self.failed_reconnects >= MAX_FAILED_RECONNECTS:
+
+                print(
+                    "Restarting to recover the network"
+                )
+
+                self.app.request_reset()
+
+
+    def poll(self):
+
+        if (
+            time.monotonic()
             -
             self.last_check
             >
-            10
+            CHECK_SECONDS
         ):
 
-            self.last_check = now
+            self.check_connection()
 
-
-            if not wifi.radio.connected:
-
-                self.reconnect()
+            self.last_check = time.monotonic()
 
 
         if self.server is not None:

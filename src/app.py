@@ -23,6 +23,11 @@ from wake_on_lan import WakeOnLan
 from wifi_manager import WifiManager
 
 
+# Restart the board when the main loop fails this many times in a row. The
+# watchdog does not notice, because a failing loop still feeds it.
+MAX_LOOP_ERRORS = 10
+
+
 class DeskApplication:
 
 
@@ -31,6 +36,8 @@ class DeskApplication:
         self.started = time.monotonic()
 
         self.reset_at = None
+
+        self.loop_errors = 0
 
         self.last_successful_loop = (
             self.started
@@ -296,6 +303,8 @@ class DeskApplication:
                     time.monotonic()
                 )
 
+                self.loop_errors = 0
+
 
             except Exception as e:
 
@@ -315,6 +324,13 @@ class DeskApplication:
 
 
                 self.led.error()
+
+
+                self.loop_errors += 1
+
+                if self.loop_errors >= MAX_LOOP_ERRORS:
+
+                    microcontroller.reset()
 
 
                 # Allow the application to continue
