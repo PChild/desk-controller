@@ -1,7 +1,9 @@
 import argparse
 import base64
+import json
 import re
 import time
+from http.client import HTTPException
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote
@@ -62,8 +64,23 @@ def api_request(url, password, method="GET", data=None, headers=None, timeout=15
         method=method,
     )
 
-    with urlopen(request, timeout=timeout) as response:
-        return response.read()
+    # The board drops connections now and then, for example while it reloads.
+    # Every request here can safely be repeated.
+    for attempt in range(4):
+
+        try:
+            with urlopen(request, timeout=timeout) as response:
+                return response.read()
+
+        except HTTPError:
+            raise
+
+        except (OSError, HTTPException):
+
+            if attempt == 3:
+                raise
+
+            time.sleep(attempt + 1)
 
 
 def device_url(base_url, relative, directory=False):
@@ -74,6 +91,66 @@ def device_url(base_url, relative, directory=False):
         path += "/"
 
     return base_url + "/fs/" + path
+
+
+READ_ONLY_MESSAGE = (
+    "Device filesystem is read-only; power-cycle without exposing USB storage"
+)
+
+
+def list_directory(base_url, password, directory):
+    """Returns {name: size} of the files, or {} if there is no directory."""
+
+    url = base_url + "/fs/"
+
+    if directory != Path("."):
+        url = device_url(base_url, directory, directory=True)
+
+    try:
+        listing = json.loads(
+            api_request(url, password, headers={"Accept": "application/json"})
+        )
+    except HTTPError as error:
+        if error.code == 404:
+            return {}
+        raise
+
+    # CircuitPython 8 returned only the list of files.
+    if isinstance(listing, dict):
+
+        if not listing.get("writable", True):
+            raise SystemExit(READ_ONLY_MESSAGE)
+
+        listing = listing["files"]
+
+    return {
+        entry["name"]: entry["file_size"]
+        for entry in listing
+        if not entry["directory"]
+    }
+
+
+def find_changes(base_url, password, files):
+    """Returns the files that are missing or different on the device."""
+
+    sizes = {
+        directory: list_directory(base_url, password, directory)
+        for directory in sorted({relative.parent for relative in files})
+    }
+    changed = []
+
+    for relative in files:
+
+        content = (SRC / relative).read_bytes()
+        size = sizes[relative.parent].get(relative.name)
+
+        # Reading a file back is much cheaper than writing it to flash.
+        if size != len(content) or content != api_request(
+            device_url(base_url, relative), password
+        ):
+            changed.append((relative, "new" if size is None else "changed"))
+
+    return changed
 
 
 def ensure_directories(base_url, password, files):
@@ -121,8 +198,8 @@ def reboot_application(host, token):
             with urlopen(request, timeout=3) as response:
                 response.read()
 
-            print("  REBOOT requested")
-            return
+            print("Restarting the controller")
+            return True
 
         except (HTTPError, URLError, TimeoutError, OSError) as error:
             last_error = error
@@ -131,6 +208,31 @@ def reboot_application(host, token):
     raise RuntimeError(
         "Files uploaded, but the controller could not be rebooted: "
         + str(last_error)
+    )
+
+
+def wait_until_online(host):
+    """Waits until the restarted application answers again."""
+
+    # An answer from before the restart must not count.
+    time.sleep(4)
+    deadline = time.monotonic() + 60
+
+    while time.monotonic() < deadline:
+
+        try:
+            with urlopen("http://" + host + "/api/status", timeout=3) as response:
+                json.loads(response.read())
+
+            print("Controller is back online.")
+            return
+
+        except (OSError, HTTPException, ValueError):
+            time.sleep(1)
+
+    raise SystemExit(
+        "The files were uploaded, but the controller has not come back. "
+        "Check http://{}:8080/cp/serial/ for errors.".format(host)
     )
 
 
@@ -158,7 +260,12 @@ def main():
     parser.add_argument(
         "--dry-run",
         action="store_true",
-        help="show files without uploading",
+        help="show what would change without uploading",
+    )
+    parser.add_argument(
+        "--all",
+        action="store_true",
+        help="upload every file, even if it is unchanged",
     )
     parser.add_argument(
         "--no-reboot",
@@ -185,48 +292,82 @@ def main():
         if path.is_file() and not should_skip(path.relative_to(SRC))
     ]
 
-    # Updating code.py last prevents an early reload from interrupting the
-    # rest of the upload.
-    files.sort(key=lambda path: (path.name == "code.py", path.as_posix()))
-
-    print("Source:", SRC)
-    print("Device:", "http://{}:{}".format(host, port))
-
-    for relative in files:
-        print(" ", "WOULD UPLOAD" if args.dry_run else "UPLOAD", relative)
-
-    if args.dry_run:
-        return
+    # Every upload can make the application reload. Send the files that others
+    # need first, and the ones that start the application last.
+    files.sort(
+        key=lambda path: (
+            path.name == "code.py",
+            path.name == "app.py",
+            path.parts[0] != "lib",
+            path.as_posix(),
+        )
+    )
 
     base_url = "http://{}:{}".format(host, port)
 
-    try:
-        ensure_directories(base_url, password, files)
+    print("Source:", SRC)
+    print("Device:", base_url)
 
-        for relative in files:
-            api_request(
-                device_url(base_url, relative),
-                password,
-                method="PUT",
-                data=(SRC / relative).read_bytes(),
-                headers={"Content-Type": "application/octet-stream"},
-                timeout=30,
+    try:
+        if args.all:
+            changes = [(relative, "forced") for relative in files]
+        else:
+            changes = find_changes(base_url, password, files)
+
+        print(
+            "{} of {} files to upload".format(len(changes), len(files))
+        )
+
+        if not args.dry_run and changes:
+            ensure_directories(
+                base_url, password, [relative for relative, _ in changes]
             )
+
+        for relative, reason in changes:
+
+            print(
+                " ",
+                "WOULD UPLOAD" if args.dry_run else "UPLOAD",
+                relative.as_posix(),
+                "(" + reason + ")",
+            )
+
+            if not args.dry_run:
+                api_request(
+                    device_url(base_url, relative),
+                    password,
+                    method="PUT",
+                    data=(SRC / relative).read_bytes(),
+                    headers={"Content-Type": "application/octet-stream"},
+                    timeout=30,
+                )
 
     except HTTPError as error:
         if error.code == 401:
             raise SystemExit("Authentication failed; check the Web Workflow password")
         if error.code == 409:
-            raise SystemExit(
-                "Device filesystem is read-only; power-cycle without exposing USB storage"
-            )
+            raise SystemExit(READ_ONLY_MESSAGE)
         raise
+
+    except (OSError, HTTPException) as error:
+        raise SystemExit(
+            "Lost contact with the controller: {}. Run this again; it "
+            "continues with the files that still differ.".format(error)
+        )
+
+    if args.dry_run:
+        return
+
+    if not changes:
+        print("The controller is already up to date.")
+        return
 
     if not args.no_reboot:
         # The application reload sees the newly uploaded setting, while the
         # Web Workflow may still authenticate with the old setting until the
         # hard reset. These differ when rotating the password.
-        reboot_application(host, configured_password)
+        if reboot_application(host, configured_password):
+            wait_until_online(host)
 
     print("Deploy complete.")
 

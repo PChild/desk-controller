@@ -42,6 +42,7 @@ desk-controller/
 │   ├── wake_on_lan.py     # Wake-on-LAN magic packet sender
 │   ├── wifi_manager.py    # Wi-Fi, mDNS and HTTP server
 │   ├── index.html         # Web interface
+│   ├── icon.png           # Icon for browser tabs and home screens
 │   ├── settings.toml.example
 │   └── lib/               # CircuitPython libraries
 │
@@ -274,8 +275,11 @@ python tools/deploy_wifi.py --dry-run
 python tools/deploy_wifi.py
 ```
 
-The Wi-Fi deploy uploads all files from `src/`, writes `code.py` last, and asks
-the controller for a hard reset so changes to `settings.toml` take effect. Use
+The Wi-Fi deploy compares `src/` with the files on the controller and uploads
+only what is new or different. If anything changed, it restarts the controller,
+so that changes to `settings.toml` take effect, and waits until it is back
+online. If the connection drops, run it again to finish. `--all` uploads every
+file. Files that were removed from `src/` stay on the controller. Use
 `--host 192.168.1.123` if mDNS is unavailable. If you are changing the Web
 Workflow password, pass the password currently on the device with
 `--password CURRENT_PASSWORD` for that deployment.
