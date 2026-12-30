@@ -5,6 +5,7 @@
 #   off     black out the screens, i.e. enter movie mode (from the ESP32)
 #   on      show the screens, i.e. leave movie mode (ESP32 or overlay click)
 #   toggle  switch modes; answered with "ack" (from movie_mode_toggle.ps1)
+#   ping    answered with "pong", so that the ESP32 can tell that the PC is awake
 param(
     [string]$ConfigPath = "$PSScriptRoot\movie_mode_agent_config.psd1"
 )
@@ -413,6 +414,12 @@ try {
 
             $action = $message.Substring($separator + 1)
             $isLocal = [Net.IPAddress]::IsLoopback($remote.Address)
+
+            if ($action -eq "ping") {
+                $pong = [Text.Encoding]::UTF8.GetBytes("pong")
+                [void]$udp.Send($pong, $pong.Length, $remote)
+                continue
+            }
 
             if ($action -eq "toggle") {
                 # Answer first: a retry after a slow toggle would undo it.

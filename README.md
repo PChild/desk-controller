@@ -37,6 +37,7 @@ desk-controller/
 │   ├── desk.py            # Desk hardware interface
 │   ├── button.py          # AtomS3 Lite button
 │   ├── movie_mode.py      # Windows movie-mode command sender
+│   ├── pc_status.py       # Asks the PC whether it is awake
 │   ├── status_led.py      # RGB status LED
 │   ├── wake_on_lan.py     # Wake-on-LAN magic packet sender
 │   ├── wifi_manager.py    # Wi-Fi, mDNS and HTTP server
@@ -69,6 +70,11 @@ The controller is normally available at:
 ```text
 http://desk.local
 ```
+
+The page shows whether the PC is awake. While a page is open, the ESP32 sends a
+small UDP question to the movie-mode helper on the PC every few seconds. The PC
+counts as awake when the helper answers, so it needs a signed-in user. After an
+update, a browser can show its saved copy of the page once before the new one.
 
 API endpoints:
 

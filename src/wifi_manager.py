@@ -195,6 +195,12 @@ class WifiManager:
                 return Response(
                     request,
                     f.read(),
+                    # Browsers show their saved copy at once and
+                    # fetch a new one in the background.
+                    headers={
+                        "Cache-Control":
+                            "max-age=0, stale-while-revalidate=2592000"
+                    },
                     content_type="text/html"
                 )
 

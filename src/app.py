@@ -18,6 +18,7 @@ except ImportError:
 from button import CenterButton
 from desk import DeskController
 from movie_mode import MovieMode
+from pc_status import PcStatus
 from status_led import StatusLED
 from wake_on_lan import WakeOnLan
 from wifi_manager import WifiManager
@@ -56,6 +57,10 @@ class DeskApplication:
         self.wake_on_lan = WakeOnLan()
 
         self.movie_mode = MovieMode()
+
+        self.pc_status = PcStatus(
+            self.movie_mode
+        )
 
 
         # Critical:
@@ -232,6 +237,13 @@ class DeskApplication:
 
         data["movie_mode_last_result"] = (
             self.movie_mode.last_result
+        )
+
+
+        data["pc_awake"] = (
+            self.pc_status.check(
+                self.network.pool
+            )
         )
 
 
